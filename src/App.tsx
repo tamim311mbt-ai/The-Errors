@@ -1166,7 +1166,7 @@ export default function App() {
   // Quick PNG card capture
   const handleQuickPng = async () => {
     const isCard = activeMode === 'card';
-    const dims = isCard ? { width: 1080, height: 1080 } : { width: 1080, height: 1920 };
+    const dims = isCard ? { width: 2048, height: 2048 } : { width: 1080, height: 1920 };
     try {
       await exportSingleCardPng(
         {
@@ -1178,7 +1178,7 @@ export default function App() {
         isCard ? 'the-errors-card.png' : 'the-errors-frame.png',
         dims
       );
-      showToast(isCard ? 'PNG কার্ড সেভ হয়েছে (1080×1080)' : 'PNG ফ্রেম সেভ হয়েছে (1080×1920)');
+      showToast(isCard ? 'PNG কার্ড সেভ হয়েছে (2048×2048)' : 'PNG ফ্রেম সেভ হয়েছে (1080×1920)');
     } catch {
       showToast('PNG ফ্রেম তৈরি করা যায়নি');
     }

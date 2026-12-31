@@ -23,8 +23,8 @@ import { findActiveCue } from './textParser.js';
 
 export const CANVAS_WIDTH = 1080;
 export const CANVAS_HEIGHT = 1920;
-export const CARD_CANVAS_WIDTH = 1080;
-export const CARD_CANVAS_HEIGHT = 1080;
+export const CARD_CANVAS_WIDTH = 2048;
+export const CARD_CANVAS_HEIGHT = 2048;
 
 /** Uploaded The Errors brand logo variants (resolved via import.meta.env.BASE_URL for GitHub Pages safety). */
 export const BRAND_LOGO_FOR_LIGHT_BG = 'assets/aistudio/____-01_1a2786ea.png';

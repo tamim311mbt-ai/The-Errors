@@ -77,8 +77,8 @@ export function PreviewStage({
         >
           <canvas
             ref={canvasRef}
-            width={1080}
-            height={isCardMode ? 1080 : 1920}
+            width={isCardMode ? 2048 : 1080}
+            height={isCardMode ? 2048 : 1920}
             className="w-full h-full block"
           />
 
@@ -116,7 +116,7 @@ export function PreviewStage({
                 কার্ড প্রিভিউ (স্ট্যাটিক)
               </span>
               <span className="text-[11px] text-[#157A7A]/80 font-mono-time whitespace-nowrap">
-                1:1 · 1080×1080
+                1:1 · 2048×2048
               </span>
             </div>
             <button

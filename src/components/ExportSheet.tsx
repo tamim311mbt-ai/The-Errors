@@ -10,6 +10,10 @@ import {
   X,
 } from 'lucide-react';
 import {
+  CARD_CANVAS_HEIGHT,
+  CARD_CANVAS_WIDTH,
+} from '../engine/canvasDrawer.js';
+import {
   detectExportCapabilities,
   exportVideoReel,
   renderSingleCardPngBlob,
@@ -290,7 +294,9 @@ export function ExportSheet({
     const isCard = mode === 'card';
     const setErr = isCard ? setCardError : setVideoError;
     const filename = isCard ? 'the-errors-card.png' : 'the-errors-frame.png';
-    const dims = isCard ? { width: 1080, height: 1080 } : { width: 1080, height: 1920 };
+    const dims = isCard
+      ? { width: CARD_CANVAS_WIDTH, height: CARD_CANVAS_HEIGHT }
+      : { width: 1080, height: 1920 };
 
     setErr('');
     if (isCard) setCardShareHint('');
@@ -329,8 +335,8 @@ export function ExportSheet({
     setShareBusy(true);
     try {
       const blob = await renderSingleCardPngBlob(renderOptions, currentTime, {
-        width: 1080,
-        height: 1080,
+        width: CARD_CANVAS_WIDTH,
+        height: CARD_CANVAS_HEIGHT,
       });
       setLastCardResult({ blob, filename, signature: currentCardSignature });
       await runCardShare(blob, filename);
@@ -351,10 +357,10 @@ export function ExportSheet({
         <div className="p-4 rounded-2xl bg-[#F4F9F9] border border-[#157A7A]/12 space-y-2">
           <div className="text-sm font-semibold text-[#157A7A]">স্ট্যাটিক PNG কার্ড এক্সপোর্ট</div>
           <p className="text-xs text-[#0F2929]/70 leading-relaxed">
-            আপনার বর্তমান ১:১ স্কয়ার কার্ড ডিজাইনটি উচ্চ-রেজোলিউশন (1080×1080) PNG ইমেজ হিসেবে ডাউনলোড বা সরাসরি শেয়ার করুন।
+            আপনার বর্তমান ১:১ স্কয়ার কার্ড ডিজাইনটি উচ্চ-রেজোলিউশন (2048×2048) PNG ইমেজ হিসেবে ডাউনলোড বা সরাসরি শেয়ার করুন।
           </p>
           <div className="flex items-center justify-between pt-2 text-xs text-[#157A7A] font-semibold font-mono-time">
-            <span>1080 × 1080 px</span>
+            <span>2048 × 2048 px</span>
             <span>{renderOptions?.fontFamily || 'Anek Bangla'}</span>
           </div>
         </div>

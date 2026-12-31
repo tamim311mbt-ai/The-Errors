@@ -11,6 +11,8 @@ import { resolveAssetUrl } from './assetUrl.js';
 import {
   BRAND_LOGO_FOR_DARK_BG,
   BRAND_LOGO_FOR_LIGHT_BG,
+  CARD_CANVAS_HEIGHT,
+  CARD_CANVAS_WIDTH,
   ensureImageLoaded,
   renderFrame,
 } from './canvasDrawer.js';
@@ -632,16 +634,16 @@ export async function exportVideoReel(params) {
 }
 
 /**
- * Render a crisp PNG card frame (default 1:1 1080×1080 for cards) and return its Blob.
+ * Render a crisp PNG card frame (default 1:1 2048×2048 for cards) and return its Blob.
  */
 export async function renderSingleCardPngBlob(
   renderOptions,
   time,
-  dimensions = { width: 1080, height: 1080 }
+  dimensions = { width: CARD_CANVAS_WIDTH, height: CARD_CANVAS_HEIGHT }
 ) {
   await preloadRenderAssets(renderOptions);
-  const targetW = dimensions?.width || 1080;
-  const targetH = dimensions?.height || 1080;
+  const targetW = dimensions?.width || CARD_CANVAS_WIDTH;
+  const targetH = dimensions?.height || CARD_CANVAS_HEIGHT;
   const canvas = document.createElement('canvas');
   canvas.width = targetW;
   canvas.height = targetH;
@@ -666,13 +668,13 @@ export async function renderSingleCardPngBlob(
 }
 
 /**
- * Render and trigger download of a crisp PNG card frame (default 1:1 1080×1080 for cards).
+ * Render and trigger download of a crisp PNG card frame (default 1:1 2048×2048 for cards).
  */
 export async function exportSingleCardPng(
   renderOptions,
   time,
   filename = 'the-errors-card.png',
-  dimensions = { width: 1080, height: 1080 }
+  dimensions = { width: CARD_CANVAS_WIDTH, height: CARD_CANVAS_HEIGHT }
 ) {
   const blob = await renderSingleCardPngBlob(renderOptions, time, dimensions);
   triggerBlobDownload(blob, filename);
