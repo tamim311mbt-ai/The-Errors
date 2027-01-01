@@ -134,6 +134,8 @@ interface DraftState {
   syncOffset: number;
   chunkOffsets: Record<string, number>;
   logoMode: 'auto' | 'light' | 'dark';
+  attachedImagePosition: 'above' | 'below' | 'inside';
+  attachedImageScrim: boolean;
 }
 
 interface WorkspaceState {
@@ -155,6 +157,8 @@ interface ModeMediaSlot {
   customVideoUrl: string | null;
   customImageUrl: string | null;
   customMediaName: string | null;
+  attachedImageUrl: string | null;
+  attachedImageName: string | null;
 }
 
 const EMPTY_MEDIA_SLOT: ModeMediaSlot = {
@@ -166,6 +170,8 @@ const EMPTY_MEDIA_SLOT: ModeMediaSlot = {
   customVideoUrl: null,
   customImageUrl: null,
   customMediaName: null,
+  attachedImageUrl: null,
+  attachedImageName: null,
 };
 
 const DEFAULT_VIDEO_DRAFT: DraftState = {
@@ -192,6 +198,8 @@ const DEFAULT_VIDEO_DRAFT: DraftState = {
   syncOffset: 0,
   chunkOffsets: {},
   logoMode: 'auto',
+  attachedImagePosition: 'above',
+  attachedImageScrim: true,
 };
 
 const DEFAULT_CARD_DRAFT: DraftState = {
@@ -218,6 +226,8 @@ const DEFAULT_CARD_DRAFT: DraftState = {
   syncOffset: 0,
   chunkOffsets: {},
   logoMode: 'auto',
+  attachedImagePosition: 'above',
+  attachedImageScrim: true,
 };
 
 function createDefaultWorkspace(): WorkspaceState {
@@ -288,6 +298,14 @@ function normalizeDraft(raw: any, fallback: DraftState, mode: WorkspaceMode): Dr
       restRaw.logoMode === 'light' || restRaw.logoMode === 'dark' || restRaw.logoMode === 'auto'
         ? restRaw.logoMode
         : 'auto',
+    attachedImagePosition:
+      restRaw.attachedImagePosition === 'above' ||
+      restRaw.attachedImagePosition === 'below' ||
+      restRaw.attachedImagePosition === 'inside'
+        ? restRaw.attachedImagePosition
+        : 'above',
+    attachedImageScrim:
+      typeof restRaw.attachedImageScrim === 'boolean' ? restRaw.attachedImageScrim : true,
   };
 }
 
@@ -356,6 +374,7 @@ function revokeSlotUrls(slot: ModeMediaSlot) {
   if (slot.audioUrl) URL.revokeObjectURL(slot.audioUrl);
   if (slot.customVideoUrl) URL.revokeObjectURL(slot.customVideoUrl);
   if (slot.customImageUrl) URL.revokeObjectURL(slot.customImageUrl);
+  if (slot.attachedImageUrl) URL.revokeObjectURL(slot.attachedImageUrl);
 }
 
 export default function App() {
@@ -719,6 +738,9 @@ export default function App() {
       accentColor: project.accentColor,
       fontFamily: project.fontFamily || 'Anek Bangla',
       customImageUrl: activeMedia.customImageUrl,
+      attachedImageUrl: activeMedia.attachedImageUrl,
+      attachedImagePosition: project.attachedImagePosition || 'above',
+      attachedImageScrim: project.attachedImageScrim !== false,
       fontScale: project.fontScale,
       vignetteStrength: project.vignetteStrength,
       motionIntensity: activeMode === 'card' ? 0 : project.motionIntensity,
@@ -727,7 +749,16 @@ export default function App() {
       syncOffset: activeMode === 'video' ? project.syncOffset || 0 : 0,
       logoMode: project.logoMode || 'auto',
     }),
-    [activeMode, activeBgId, cues, fallbackStaticCue, totalDuration, project, activeMedia.customImageUrl]
+    [
+      activeMode,
+      activeBgId,
+      cues,
+      fallbackStaticCue,
+      totalDuration,
+      project,
+      activeMedia.customImageUrl,
+      activeMedia.attachedImageUrl,
+    ]
   );
 
   const {
@@ -909,6 +940,31 @@ export default function App() {
     }));
     const fallbackBg = getDefaultBgForMode(activeMode);
     setModeBackground(activeMode, fallbackBg);
+  };
+
+  // Upload attachable media image layer (separate from full-bleed background) for current mode
+  const handleUploadAttachedImage = (file: File) => {
+    if (!file.type.startsWith('image/')) return;
+    const prevUrl = mediaByModeRef.current[activeMode].attachedImageUrl;
+    if (prevUrl) URL.revokeObjectURL(prevUrl);
+    const url = URL.createObjectURL(file);
+    updateMediaSlot(activeMode, (prev) => ({
+      ...prev,
+      attachedImageUrl: url,
+      attachedImageName: file.name,
+    }));
+    showToast('ছবি সংযুক্ত হয়েছে');
+  };
+
+  const handleRemoveAttachedImage = () => {
+    const prevUrl = mediaByModeRef.current[activeMode].attachedImageUrl;
+    if (prevUrl) URL.revokeObjectURL(prevUrl);
+    updateMediaSlot(activeMode, (prev) => ({
+      ...prev,
+      attachedImageUrl: null,
+      attachedImageName: null,
+    }));
+    showToast('সংযুক্ত ছবি সরানো হয়েছে');
   };
 
   // Theme change updates typography/highlight cleanly without overwriting chosen Card or Video backgrounds
@@ -1688,6 +1744,18 @@ export default function App() {
                   updateDraft('card', (p) => ({ ...p, autoKeywords }))
                 }
                 onQuickPng={handleQuickPng}
+                attachedImageUrl={mediaByMode.card.attachedImageUrl}
+                attachedImageName={mediaByMode.card.attachedImageName}
+                attachedImagePosition={workspace.drafts.card.attachedImagePosition || 'above'}
+                attachedImageScrim={workspace.drafts.card.attachedImageScrim !== false}
+                onUploadAttachedImage={handleUploadAttachedImage}
+                onRemoveAttachedImage={handleRemoveAttachedImage}
+                onChangeAttachedImagePosition={(attachedImagePosition) =>
+                  updateDraft('card', (p) => ({ ...p, attachedImagePosition }))
+                }
+                onToggleAttachedImageScrim={(attachedImageScrim) =>
+                  updateDraft('card', (p) => ({ ...p, attachedImageScrim }))
+                }
               />
             </div>
 
@@ -1745,6 +1813,18 @@ export default function App() {
                   handleSeek(Math.max(0, t - offset + 0.05));
                 }}
                 onSeek={handleSeek}
+                attachedImageUrl={mediaByMode.video.attachedImageUrl}
+                attachedImageName={mediaByMode.video.attachedImageName}
+                attachedImagePosition={workspace.drafts.video.attachedImagePosition || 'above'}
+                attachedImageScrim={workspace.drafts.video.attachedImageScrim !== false}
+                onUploadAttachedImage={handleUploadAttachedImage}
+                onRemoveAttachedImage={handleRemoveAttachedImage}
+                onChangeAttachedImagePosition={(attachedImagePosition) =>
+                  updateDraft('video', (p) => ({ ...p, attachedImagePosition }))
+                }
+                onToggleAttachedImageScrim={(attachedImageScrim) =>
+                  updateDraft('video', (p) => ({ ...p, attachedImageScrim }))
+                }
               />
             </div>
 

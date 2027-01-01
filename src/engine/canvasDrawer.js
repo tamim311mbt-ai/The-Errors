@@ -279,15 +279,19 @@ function drawTopRightBrandLogo(ctx, width, height, options, _activeBgPreset, isL
  * Draw the The Errors signature capsule microphone below Video subtitles with
  * radiating dual-side sound waves strictly while audio is playing / cue is speaking.
  */
-function drawSpeakingMicrophone(ctx, width, height, time, scale, isLightBg, isSpeakingNow) {
+function drawSpeakingMicrophone(ctx, width, height, time, scale, isLightBg, isSpeakingNow, layoutOverride = null) {
   const cx = width / 2;
-  const cy = height * 0.675;
+  const cy = layoutOverride?.cy ?? height * 0.675;
+  const sizeScale = layoutOverride?.sizeScale ?? 1;
   const micColor = isLightBg ? '#157A7A' : '#FFFFFF';
   const accentColor = isLightBg ? '#1F9D9D' : '#157A7A';
   const pulse = isSpeakingNow ? 1 + Math.sin(time * 9.5) * 0.032 : 1;
 
   ctx.save();
   ctx.translate(cx, cy);
+  if (sizeScale !== 1) {
+    ctx.scale(sizeScale, sizeScale);
+  }
 
   // Soft ambient halo strictly while actively speaking
   if (isSpeakingNow) {
@@ -1058,6 +1062,7 @@ function layoutKineticRows(ctx, tokens, options) {
     theme,
     preset,
     layoutMode,
+    maxLineWidthOverride,
   } = options;
 
   const isSplitSize = preset === 'split-size';
@@ -1071,7 +1076,10 @@ function layoutKineticRows(ctx, tokens, options) {
 
   const normalWeight = isSplitSize ? 600 : theme.fontWeight;
   const emphasisWeight = 800;
-  const maxLineWidth = width * (layoutMode === 'offset-split' ? 0.78 : 0.85);
+  const maxLineWidth =
+    typeof maxLineWidthOverride === 'number' && maxLineWidthOverride > 0
+      ? maxLineWidthOverride
+      : width * (layoutMode === 'offset-split' ? 0.78 : 0.85);
 
   const measuredTokens = tokens.map((tk) => {
     const isEmph = tk.highlight && (isSplitSize || preset === 'punch-scale' || preset === 'highlight-sweep');
@@ -1221,6 +1229,66 @@ function buildHighlightRuns(positionedTokens) {
 }
 
 /**
+ * Fit an image inside a target bounding box preserving exact natural aspect ratio (never stretches/crops).
+ */
+function fitContainedRect(natW, natH, boxX, boxY, boxW, boxH) {
+  const safeNatW = Math.max(1, natW || 1);
+  const safeNatH = Math.max(1, natH || 1);
+  const safeBoxW = Math.max(1, boxW);
+  const safeBoxH = Math.max(1, boxH);
+  const ratio = Math.min(safeBoxW / safeNatW, safeBoxH / safeNatH);
+  const w = safeNatW * ratio;
+  const h = safeNatH * ratio;
+  const x = boxX + (safeBoxW - w) / 2;
+  const y = boxY + (safeBoxH - h) / 2;
+  return { x, y, w, h };
+}
+
+/**
+ * Draw an attached media image card with rounded corners, subtle elevation, border,
+ * and optional contrast scrim clipped strictly inside the image bounds (for `inside` text mode).
+ */
+function drawAttachedImageFrame(ctx, img, rect, scale, isLightBg, withScrim = false) {
+  const radius = Math.max(10 * scale, Math.min(24 * scale, Math.min(rect.w, rect.h) * 0.055));
+
+  ctx.save();
+  // Soft elevation shadow behind the image frame
+  ctx.shadowColor = isLightBg ? 'rgba(15, 41, 41, 0.16)' : 'rgba(0, 0, 0, 0.36)';
+  ctx.shadowBlur = Math.max(12, 26 * scale);
+  ctx.shadowOffsetY = Math.max(4, 9 * scale);
+  ctx.fillStyle = isLightBg ? '#FFFFFF' : '#0B3232';
+  roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, radius);
+  ctx.fill();
+  ctx.restore();
+
+  // Draw crisp aspect-ratio-preserved image clipped to rounded corners
+  ctx.save();
+  roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, radius);
+  ctx.clip();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, rect.x, rect.y, rect.w, rect.h);
+
+  if (withScrim) {
+    const scrimGrad = ctx.createLinearGradient(rect.x, rect.y, rect.x, rect.y + rect.h);
+    scrimGrad.addColorStop(0, 'rgba(8, 28, 28, 0.42)');
+    scrimGrad.addColorStop(0.5, 'rgba(8, 28, 28, 0.56)');
+    scrimGrad.addColorStop(1, 'rgba(8, 28, 28, 0.44)');
+    ctx.fillStyle = scrimGrad;
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+  }
+  ctx.restore();
+
+  // Hairline frame border for polished editorial separation
+  ctx.save();
+  roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, radius);
+  ctx.strokeStyle = isLightBg ? 'rgba(21, 122, 122, 0.22)' : 'rgba(255, 255, 255, 0.28)';
+  ctx.lineWidth = Math.max(1.5, 2.5 * scale);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
  * Draw full frame onto any canvas context (1080×1920 export or scaled preview).
  */
 export function renderFrame(ctx, width, height, time, options) {
@@ -1314,6 +1382,148 @@ export function renderFrame(ctx, width, height, time, options) {
     isLightBg
   );
 
+  // Load optional attachable media image layer (NOT a full-bleed background)
+  const attachedImg = options.attachedImageUrl ? getCachedImage(options.attachedImageUrl) : null;
+  const attachedPos =
+    options.attachedImagePosition === 'below' || options.attachedImagePosition === 'inside'
+      ? options.attachedImagePosition
+      : 'above';
+  const attachedScrim = options.attachedImageScrim !== false;
+  const isSquareFrameGlobal = Math.abs(width - height) <= width * 0.1;
+
+  // Shared safe area for attached image + text compositions
+  const contentTop = height * (isSquareFrameGlobal ? 0.135 : 0.105);
+  const contentBottom = height * (isSquareFrameGlobal ? 0.805 : 0.705);
+  const sidePad = width * 0.075;
+  const maxBoxW = width - sidePad * 2;
+  const availH = Math.max(120 * scale, contentBottom - contentTop);
+  const sectionGap = Math.max(22 * scale, availH * 0.036);
+
+  // Helper to pre-measure a cue's rows/height for optical layout when an image is attached
+  const measureCueBlock = (targetCue, targetIndex, maxLineWidthOverride) => {
+    const activePreset =
+      kineticMode === 'auto'
+        ? KINETIC_PRESETS[targetIndex % KINETIC_PRESETS.length]
+        : kineticMode;
+    const activeLayout =
+      attachedImg
+        ? 'centered'
+        : kineticMode === 'auto'
+        ? LAYOUT_MODES[targetIndex % LAYOUT_MODES.length]
+        : activePreset === 'split-size'
+        ? 'stack'
+        : 'centered';
+    const rows = layoutKineticRows(ctx, targetCue.tokens, {
+      width,
+      scale,
+      fontScale,
+      theme,
+      preset: activePreset,
+      layoutMode: activeLayout,
+      maxLineWidthOverride,
+    });
+    const totalBlockHeight = rows.reduce((sum, r) => sum + r.rowHeight, 0);
+    return { activePreset, activeLayout, rows, totalBlockHeight };
+  };
+
+  // Compute attached image frame rect & text zone bounds
+  let attachedImageRect = null;
+  let textZone = null; // { centerY, maxHeight, maxLineWidth, forceLightText }
+
+  if (attachedImg) {
+    const natW = attachedImg.naturalWidth || 1;
+    const natH = attachedImg.naturalHeight || 1;
+
+    if (attachedPos === 'inside') {
+      attachedImageRect = fitContainedRect(natW, natH, sidePad, contentTop, maxBoxW, availH);
+      textZone = {
+        centerY: attachedImageRect.y + attachedImageRect.h / 2,
+        maxHeight: Math.max(60 * scale, attachedImageRect.h * 0.84),
+        maxLineWidth: Math.max(120 * scale, attachedImageRect.w * 0.84),
+        forceLightText: attachedScrim,
+      };
+    } else if (options.isStaticCard && hasStrictActiveCue && cue) {
+      // Card (2048x2048): optically center combined [text + gap + image] or [image + gap + text]
+      const measured = measureCueBlock(cue, cueIndex, width * 0.85);
+      const maxTextH = availH * 0.38;
+      const cardTextFit =
+        measured.totalBlockHeight > maxTextH && measured.totalBlockHeight > 0
+          ? maxTextH / measured.totalBlockHeight
+          : 1;
+      const usedTextH = measured.totalBlockHeight * cardTextFit;
+      const remainingImgH = Math.max(availH * 0.42, availH - usedTextH - sectionGap);
+      const fittedImg = fitContainedRect(natW, natH, sidePad, contentTop, maxBoxW, remainingImgH);
+      const groupH = usedTextH + sectionGap + fittedImg.h;
+      const groupTop = contentTop + Math.max(0, (availH - groupH) / 2);
+
+      if (attachedPos === 'above') {
+        // Text in upper white area, attached image cleanly below it
+        textZone = {
+          centerY: groupTop + usedTextH / 2,
+          maxHeight: maxTextH,
+          maxLineWidth: width * 0.85,
+          forceLightText: false,
+        };
+        attachedImageRect = {
+          ...fittedImg,
+          y: groupTop + usedTextH + sectionGap,
+        };
+      } else {
+        // Attached image on top, text cleanly below it
+        attachedImageRect = {
+          ...fittedImg,
+          y: groupTop,
+        };
+        textZone = {
+          centerY: groupTop + fittedImg.h + sectionGap + usedTextH / 2,
+          maxHeight: maxTextH,
+          maxLineWidth: width * 0.85,
+          forceLightText: false,
+        };
+      }
+    } else if (!options.isStaticCard) {
+      // Reel/Video: fixed stable split so the attached image never jumps between subtitles
+      if (attachedPos === 'above') {
+        const textH = availH * 0.31;
+        const imgTop = contentTop + textH + sectionGap;
+        const imgH = Math.max(120 * scale, contentBottom - imgTop);
+        attachedImageRect = fitContainedRect(natW, natH, sidePad, imgTop, maxBoxW, imgH);
+        textZone = {
+          centerY: contentTop + textH / 2,
+          maxHeight: textH,
+          maxLineWidth: width * 0.85,
+          forceLightText: false,
+        };
+      } else {
+        const imgH = availH * 0.56;
+        const textTop = contentTop + imgH + sectionGap;
+        const textH = Math.max(100 * scale, contentBottom - textTop);
+        attachedImageRect = fitContainedRect(natW, natH, sidePad, contentTop, maxBoxW, imgH);
+        textZone = {
+          centerY: textTop + textH / 2,
+          maxHeight: textH,
+          maxLineWidth: width * 0.85,
+          forceLightText: false,
+        };
+      }
+    } else {
+      // No active text cue: gracefully center the attached image inside safe bounds
+      attachedImageRect = fitContainedRect(natW, natH, sidePad, contentTop, maxBoxW, availH);
+    }
+  }
+
+  // Layer 2.5: Draw attached media image frame (behind text when `inside`, clean separate block when `above`/`below`)
+  if (attachedImg && attachedImageRect) {
+    drawAttachedImageFrame(
+      ctx,
+      attachedImg,
+      attachedImageRect,
+      scale,
+      isLightBg,
+      attachedPos === 'inside' && attachedScrim
+    );
+  }
+
   // Reusable cue typography renderer supporting smooth eased cross-fades between consecutive lines
   const drawCueBlock = (
     targetCue,
@@ -1324,18 +1534,6 @@ export function renderFrame(ctx, width, height, time, options) {
     extraDriftY = 0,
     isOutgoing = false
   ) => {
-    const activePreset =
-      kineticMode === 'auto'
-        ? KINETIC_PRESETS[targetIndex % KINETIC_PRESETS.length]
-        : kineticMode;
-
-    const activeLayout =
-      kineticMode === 'auto'
-        ? LAYOUT_MODES[targetIndex % LAYOUT_MODES.length]
-        : activePreset === 'split-size'
-        ? 'stack'
-        : 'centered';
-
     const smoothInDur = 0.095;
     const enterDuration = options.isStaticCard ? 0.01 : smoothInDur;
     const exitDuration = Math.min(0.14, Math.max(0.09, targetDuration * 0.12));
@@ -1361,27 +1559,42 @@ export function renderFrame(ctx, width, height, time, options) {
       ? 1
       : lerp(1.0, 1.0 + 0.022 * motionIntensity, clamp01(targetLocalTime / Math.max(0.5, targetDuration)));
 
-    const rows = layoutKineticRows(ctx, targetCue.tokens, {
-      width,
-      scale,
-      fontScale,
-      theme,
-      preset: activePreset,
-      layoutMode: activeLayout,
-    });
+    const { activePreset, activeLayout, rows, totalBlockHeight } = measureCueBlock(
+      targetCue,
+      targetIndex,
+      textZone?.maxLineWidth
+    );
 
-    const totalBlockHeight = rows.reduce((sum, r) => sum + r.rowHeight, 0);
-    const isSquareFrame = Math.abs(width - height) <= width * 0.1;
-    // Keep Video subtitle text cleanly in upper/center area above speaking microphone
-    const blockTop = height * (isSquareFrame ? 0.5 : 0.39) - totalBlockHeight / 2 + extraDriftY;
+    const isSquareFrame = isSquareFrameGlobal;
+    const forceLightText = Boolean(textZone?.forceLightText);
+    const fitScale =
+      textZone && totalBlockHeight > textZone.maxHeight && totalBlockHeight > 0
+        ? Math.max(0.45, textZone.maxHeight / totalBlockHeight)
+        : 1;
+    const cueCenterY = textZone
+      ? textZone.centerY + extraDriftY
+      : height * (isSquareFrame ? 0.5 : 0.39) + extraDriftY;
+    const blockTop = cueCenterY - totalBlockHeight / 2;
+
+    // Effective text color theme when placed inside image with contrast scrim
+    const cueTheme = forceLightText
+      ? {
+          ...theme,
+          isLightBg: false,
+          textColor: '#FFFFFF',
+          mutedTextColor: 'rgba(255, 255, 255, 0.88)',
+          ruleColor: '#FFFFFF',
+        }
+      : theme;
+    const cueIsLightBg = forceLightText ? false : isLightBg;
 
     // Dynamic accent hairline above text block
-    if (!isOutgoing && (theme.id === 'documentary' || theme.id === 'cinematic' || activeLayout === 'offset-split')) {
+    if (!isOutgoing && !attachedImg && (theme.id === 'documentary' || theme.id === 'cinematic' || activeLayout === 'offset-split')) {
       const ruleP = options.isStaticCard ? 1 : getEasing('aeSmooth')(progressBetween(targetLocalTime, 0, 0.24));
       ctx.save();
       const ruleW = 92 * scale * lerp(0.72, 1, ruleP);
       ctx.globalAlpha = cueMasterAlpha * 0.9;
-      ctx.fillStyle = theme.ruleColor;
+      ctx.fillStyle = cueTheme.ruleColor;
       const ruleX = activeLayout === 'offset-split' ? width * 0.11 : (width - ruleW) / 2;
       roundRectPath(ctx, ruleX, blockTop - 26 * scale, Math.max(4 * scale, ruleW), 5 * scale, 3 * scale);
       ctx.fill();
@@ -1393,9 +1606,9 @@ export function renderFrame(ctx, width, height, time, options) {
       theme.trackingExpand > 0 && !options.isStaticCard
         ? 1 + theme.trackingExpand * (targetLocalTime / Math.max(0.5, targetDuration)) * motionIntensity
         : 1;
-    ctx.translate(width / 2, blockTop + totalBlockHeight / 2);
-    ctx.scale(cueTextZoom * trackScaleX, cueTextZoom);
-    ctx.translate(-width / 2, -(blockTop + totalBlockHeight / 2));
+    ctx.translate(width / 2, cueCenterY);
+    ctx.scale(cueTextZoom * trackScaleX * fitScale, cueTextZoom * fitScale);
+    ctx.translate(-width / 2, -cueCenterY);
 
     let runningY = blockTop;
     const sideMargin = width * 0.11;
@@ -1523,7 +1736,7 @@ export function renderFrame(ctx, width, height, time, options) {
             rowBottom: rowY + row.rowHeight + leadTf.ty,
           },
           hlEaseP,
-          theme,
+          cueTheme,
           scale,
           hlEaseP
         );
@@ -1539,7 +1752,7 @@ export function renderFrame(ctx, width, height, time, options) {
         const drawAlpha = runTf ? runTf.tkAlpha : tf.tkAlpha;
 
         ctx.save();
-        ctx.font = makeFont(tk.fontWeight, tk.fontSize, theme.fontFamily);
+        ctx.font = makeFont(tk.fontWeight, tk.fontSize, cueTheme.fontFamily);
         ctx.textBaseline = 'alphabetic';
         ctx.textAlign = 'left';
         ctx.globalAlpha = lineAlpha * drawAlpha;
@@ -1554,12 +1767,12 @@ export function renderFrame(ctx, width, height, time, options) {
 
         if (tk.highlight) {
           if (drawFilledBehind && shapeToUse !== 'underline') {
-            ctx.fillStyle = theme.highlightTextColor || '#FFFFFF';
+            ctx.fillStyle = cueTheme.highlightTextColor || '#FFFFFF';
             ctx.shadowBlur = 0;
             ctx.shadowOffsetY = 0;
           } else if (activePreset === 'split-size') {
-            ctx.fillStyle = theme.accent;
-            if (isLightBg) {
+            ctx.fillStyle = forceLightText ? '#FFFFFF' : cueTheme.accent;
+            if (cueIsLightBg) {
               ctx.shadowBlur = 0;
               ctx.shadowOffsetY = 0;
             } else {
@@ -1568,23 +1781,23 @@ export function renderFrame(ctx, width, height, time, options) {
               ctx.shadowOffsetY = 8 * scale;
             }
           } else {
-            ctx.fillStyle = theme.textColor;
-            if (isLightBg) {
+            ctx.fillStyle = cueTheme.textColor;
+            if (cueIsLightBg) {
               ctx.shadowBlur = 0;
               ctx.shadowOffsetY = 0;
             } else {
-              ctx.shadowColor = theme.glowBlur > 0 ? theme.glowColor : 'rgba(0,0,0,0.6)';
-              ctx.shadowBlur = (theme.glowBlur > 0 ? theme.glowBlur : 20) * scale;
+              ctx.shadowColor = cueTheme.glowBlur > 0 ? cueTheme.glowColor : 'rgba(0,0,0,0.6)';
+              ctx.shadowBlur = (cueTheme.glowBlur > 0 ? cueTheme.glowBlur : 20) * scale;
             }
           }
         } else {
-          ctx.fillStyle = activePreset === 'split-size' ? theme.mutedTextColor : theme.textColor;
-          if (isLightBg) {
+          ctx.fillStyle = activePreset === 'split-size' ? cueTheme.mutedTextColor : cueTheme.textColor;
+          if (cueIsLightBg) {
             ctx.shadowBlur = 0;
             ctx.shadowOffsetY = 0;
-          } else if (theme.glowBlur > 0) {
-            ctx.shadowColor = theme.glowColor;
-            ctx.shadowBlur = theme.glowBlur * 0.72 * scale;
+          } else if (cueTheme.glowBlur > 0) {
+            ctx.shadowColor = cueTheme.glowColor;
+            ctx.shadowBlur = cueTheme.glowBlur * 0.72 * scale;
           } else {
             ctx.shadowColor = 'rgba(0, 0, 0, 0.58)';
             ctx.shadowBlur = 16 * scale;
@@ -1634,7 +1847,10 @@ export function renderFrame(ctx, width, height, time, options) {
   if (!options.isStaticCard) {
     const isSpeakingNow =
       hasStrictMatch && (Boolean(options.isPlaying) || Boolean(options.isExporting));
-    drawSpeakingMicrophone(ctx, width, height, time, scale, isLightBg, isSpeakingNow);
+    const micLayout = attachedImg
+      ? { cy: height * 0.778, sizeScale: 0.58 }
+      : null;
+    drawSpeakingMicrophone(ctx, width, height, time, scale, isLightBg, isSpeakingNow, micLayout);
   }
 
   // Subtle slim editorial progress bar near bottom safe area

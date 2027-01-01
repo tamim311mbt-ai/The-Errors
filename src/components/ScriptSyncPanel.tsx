@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatTimecode } from '../engine/textParser.js';
+import { AttachedImageControl, type AttachedImagePosition } from './AttachedImageControl';
 import { WaveformTimeline } from './WaveformTimeline';
 
 interface CueItem {
@@ -63,6 +64,14 @@ interface ScriptSyncPanelProps {
   onSnapCueToTime: (index: number, targetTime: number) => void;
   onSeekToCue: (startTime: number) => void;
   onSeek: (time: number) => void;
+  attachedImageUrl: string | null;
+  attachedImageName: string | null;
+  attachedImagePosition: AttachedImagePosition;
+  attachedImageScrim: boolean;
+  onUploadAttachedImage: (file: File) => void;
+  onRemoveAttachedImage: () => void;
+  onChangeAttachedImagePosition: (pos: AttachedImagePosition) => void;
+  onToggleAttachedImageScrim: (enabled: boolean) => void;
 }
 
 export function ScriptSyncPanel({
@@ -102,6 +111,14 @@ export function ScriptSyncPanel({
   onSnapCueToTime,
   onSeekToCue,
   onSeek,
+  attachedImageUrl,
+  attachedImageName,
+  attachedImagePosition,
+  attachedImageScrim,
+  onUploadAttachedImage,
+  onRemoveAttachedImage,
+  onChangeAttachedImagePosition,
+  onToggleAttachedImageScrim,
 }: ScriptSyncPanelProps) {
   const audioInputRef = useRef<HTMLInputElement>(null);
   const subsInputRef = useRef<HTMLInputElement>(null);
@@ -349,6 +366,18 @@ export function ScriptSyncPanel({
           </button>
         )}
       </section>
+
+      {/* Attachable Media Image Layer (not a full-bleed background) */}
+      <AttachedImageControl
+        imageUrl={attachedImageUrl}
+        imageName={attachedImageName}
+        position={attachedImagePosition}
+        scrim={attachedImageScrim}
+        onUploadImage={onUploadAttachedImage}
+        onRemoveImage={onRemoveAttachedImage}
+        onChangePosition={onChangeAttachedImagePosition}
+        onToggleScrim={onToggleAttachedImageScrim}
+      />
 
       {/* Words Per Screen Control */}
       <section className="space-y-2">

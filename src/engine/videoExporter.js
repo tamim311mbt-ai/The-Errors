@@ -178,6 +178,9 @@ async function preloadRenderAssets(renderOptions) {
       await ensureImageLoaded(preset.src);
     }
   }
+  if (renderOptions.attachedImageUrl) {
+    await ensureImageLoaded(renderOptions.attachedImageUrl);
+  }
   await Promise.all([
     ensureImageLoaded(BRAND_LOGO_FOR_LIGHT_BG),
     ensureImageLoaded(BRAND_LOGO_FOR_DARK_BG),

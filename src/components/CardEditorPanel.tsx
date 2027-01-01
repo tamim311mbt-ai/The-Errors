@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { ImageDown, Sparkles, Eraser } from 'lucide-react';
 import { parseLineTokens } from '../engine/textParser.js';
+import { AttachedImageControl, type AttachedImagePosition } from './AttachedImageControl';
 
 interface CardEditorPanelProps {
   script: string;
@@ -8,6 +9,14 @@ interface CardEditorPanelProps {
   onChangeScript: (v: string) => void;
   onToggleAutoKeywords: (v: boolean) => void;
   onQuickPng: () => void;
+  attachedImageUrl: string | null;
+  attachedImageName: string | null;
+  attachedImagePosition: AttachedImagePosition;
+  attachedImageScrim: boolean;
+  onUploadAttachedImage: (file: File) => void;
+  onRemoveAttachedImage: () => void;
+  onChangeAttachedImagePosition: (pos: AttachedImagePosition) => void;
+  onToggleAttachedImageScrim: (enabled: boolean) => void;
 }
 
 /**
@@ -60,6 +69,14 @@ export function CardEditorPanel({
   onChangeScript,
   onToggleAutoKeywords,
   onQuickPng,
+  attachedImageUrl,
+  attachedImageName,
+  attachedImagePosition,
+  attachedImageScrim,
+  onUploadAttachedImage,
+  onRemoveAttachedImage,
+  onChangeAttachedImagePosition,
+  onToggleAttachedImageScrim,
 }: CardEditorPanelProps) {
   const parsedLines = useMemo(() => {
     return script.split('\n').map((line, lineIdx) => ({
@@ -124,6 +141,18 @@ export function CardEditorPanel({
           className="w-full px-3.5 py-3 rounded-xl bg-[#F4F9F9] border border-[#157A7A]/15 text-sm leading-relaxed text-[#0F2929] placeholder:text-[#0F2929]/40 focus:outline-none focus:bg-[#FFFFFF] focus:border-[#157A7A] resize-y transition-colors"
         />
       </section>
+
+      {/* Attachable Media Image Layer (not a full-bleed background) */}
+      <AttachedImageControl
+        imageUrl={attachedImageUrl}
+        imageName={attachedImageName}
+        position={attachedImagePosition}
+        scrim={attachedImageScrim}
+        onUploadImage={onUploadAttachedImage}
+        onRemoveImage={onRemoveAttachedImage}
+        onChangePosition={onChangeAttachedImagePosition}
+        onToggleScrim={onToggleAttachedImageScrim}
+      />
 
       {/* Highlight Word Toggle / Selector */}
       <section className="space-y-2.5">
